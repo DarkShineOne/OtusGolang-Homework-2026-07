@@ -76,28 +76,34 @@ func TestStorageNotifyAndCleanup(t *testing.T) {
 	due := testEvent("due", "user-1", start, time.Hour)
 	due.Notify = true
 	due.NotifyBefore = 30 * time.Minute
-	notDue := testEvent("not-due", "user-2", start.Add(2*time.Hour), time.Hour)
+	overdue := testEvent("overdue", "user-2", start.Add(-time.Hour), time.Hour)
+	overdue.Notify = true
+	overdue.NotifyBefore = 5 * time.Minute
+	notDue := testEvent("not-due", "user-3", start.Add(2*time.Hour), time.Hour)
 	notDue.Notify = true
 	notDue.NotifyBefore = 30 * time.Minute
-	notifyOff := testEvent("notify-off", "user-3", start, time.Hour)
+	notifyOff := testEvent("notify-off", "user-4", start, time.Hour)
 
 	require.NoError(t, store.CreateEvent(ctx, due))
+	require.NoError(t, store.CreateEvent(ctx, overdue))
 	require.NoError(t, store.CreateEvent(ctx, notDue))
 	require.NoError(t, store.CreateEvent(ctx, notifyOff))
 
 	now := start.Add(-15 * time.Minute)
 	events, err := store.ListEventsToNotify(ctx, now)
 	require.NoError(t, err)
-	require.Equal(t, []string{"due"}, []string{events[0].ID})
+	require.Len(t, events, 2)
+	require.Equal(t, []string{"overdue", "due"}, []string{events[0].ID, events[1].ID})
 
 	require.NoError(t, store.MarkEventNotified(ctx, "due"))
+	require.NoError(t, store.MarkEventNotified(ctx, "overdue"))
 	require.ErrorIs(t, store.MarkEventNotified(ctx, "missing"), storage.ErrEventNotFound)
 
 	events, err = store.ListEventsToNotify(ctx, now)
 	require.NoError(t, err)
 	require.Empty(t, events)
 
-	old := testEvent("old", "user-4", start.AddDate(-2, 0, 0), time.Hour)
+	old := testEvent("old", "user-5", start.AddDate(-2, 0, 0), time.Hour)
 	require.NoError(t, store.CreateEvent(ctx, old))
 	deleted, err := store.DeleteEventsStartedBefore(ctx, start.AddDate(-1, 0, 0))
 	require.NoError(t, err)
@@ -105,7 +111,7 @@ func TestStorageNotifyAndCleanup(t *testing.T) {
 
 	events, err = store.ListEvents(ctx, start.AddDate(-2, 0, 0), start.AddDate(0, 0, 1))
 	require.NoError(t, err)
-	require.Len(t, events, 3)
+	require.Len(t, events, 4)
 }
 
 func testEvent(id, userID string, start time.Time, duration time.Duration) storage.Event {

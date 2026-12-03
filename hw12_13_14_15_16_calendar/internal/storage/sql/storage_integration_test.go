@@ -98,6 +98,10 @@ func TestPostgresIntegrationNotifyAndCleanup(t *testing.T) {
 		NotifyBefore: 30 * time.Minute,
 		Notify:       true,
 	}
+	overdue := due
+	overdue.ID = fmt.Sprintf("notify-%d-overdue", suffix)
+	overdue.StartsAt = now.Add(-time.Hour)
+	overdue.NotifyBefore = 5 * time.Minute
 	old := storage.Event{
 		ID:       fmt.Sprintf("notify-%d-old", suffix),
 		Title:    "old",
@@ -107,19 +111,24 @@ func TestPostgresIntegrationNotifyAndCleanup(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_ = store.DeleteEvent(context.Background(), due.ID)
+		_ = store.DeleteEvent(context.Background(), overdue.ID)
 		_ = store.DeleteEvent(context.Background(), old.ID)
 	})
 
 	require.NoError(t, store.CreateEvent(ctx, due))
+	require.NoError(t, store.CreateEvent(ctx, overdue))
 	require.NoError(t, store.CreateEvent(ctx, old))
 
 	pending, err := store.ListEventsToNotify(ctx, now)
 	require.NoError(t, err)
-	require.Len(t, pending, 1)
-	require.Equal(t, due.ID, pending[0].ID)
+	require.Len(t, pending, 2)
+	require.Equal(t, overdue.ID, pending[0].ID)
+	require.Equal(t, due.ID, pending[1].ID)
 	require.True(t, pending[0].Notify)
+	require.True(t, pending[1].Notify)
 
 	require.NoError(t, store.MarkEventNotified(ctx, due.ID))
+	require.NoError(t, store.MarkEventNotified(ctx, overdue.ID))
 	require.ErrorIs(t, store.MarkEventNotified(ctx, "missing"), storage.ErrEventNotFound)
 
 	pending, err = store.ListEventsToNotify(ctx, now)

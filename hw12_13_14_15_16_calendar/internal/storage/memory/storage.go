@@ -85,7 +85,7 @@ func (s *Storage) ListEventsToNotify(
 
 	events := make([]storage.Event, 0)
 	for _, event := range s.events {
-		if event.Notify && !now.Before(event.NotifyAt()) && now.Before(event.StartsAt) {
+		if event.Notify && !now.Before(event.NotifyAt()) {
 			events = append(events, event)
 		}
 	}

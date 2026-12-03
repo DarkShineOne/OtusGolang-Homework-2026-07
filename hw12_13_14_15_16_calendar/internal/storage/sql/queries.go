@@ -34,7 +34,6 @@ const listEventsToNotifyQuery = `
     FROM events
     WHERE notify
       AND starts_at - (notify_before / 1000.0) * INTERVAL '1 microsecond' <= $1
-      AND $1 < starts_at
     ORDER BY starts_at, id`
 
 const markEventNotifiedQuery = `UPDATE events SET notify = false WHERE id = $1`
