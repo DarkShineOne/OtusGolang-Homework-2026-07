@@ -2,12 +2,14 @@ package internalhttp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/app"
 	"github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/logger"
@@ -158,4 +160,30 @@ func TestListEventsValidation(t *testing.T) {
 		doRequest(server, http.MethodGet, "/events/day", nil).Code)
 	require.Equal(t, http.StatusBadRequest,
 		doRequest(server, http.MethodGet, "/events/week?date=yesterday", nil).Code)
+}
+
+func TestCreateEventArmsNotification(t *testing.T) {
+	var logs bytes.Buffer
+	logg, err := logger.New("info", &logs)
+	require.NoError(t, err)
+	store := memorystorage.New()
+	server := NewServer(logg, app.New(logg, store), "127.0.0.1", 0)
+
+	// Событие через час, напоминание за 2 часа — уведомление уже созрело.
+	startsAt := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	body := `{"id":"evn","title":"Notify me","starts_at":"` + startsAt +
+		`","duration":"1h","user_id":"u1","notify_before":"2h"}`
+	require.Equal(t, http.StatusCreated,
+		doRequest(server, http.MethodPost, "/events", strings.NewReader(body)).Code)
+
+	pending, err := store.ListEventsToNotify(context.Background(), time.Now())
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	require.Equal(t, "evn", pending[0].ID)
+
+	require.NoError(t, store.MarkEventNotified(context.Background(), "evn"))
+
+	pending, err = store.ListEventsToNotify(context.Background(), time.Now())
+	require.NoError(t, err)
+	require.Empty(t, pending)
 }

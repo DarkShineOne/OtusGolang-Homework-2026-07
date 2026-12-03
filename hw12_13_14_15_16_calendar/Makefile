@@ -1,4 +1,6 @@
 BIN := "./bin/calendar"
+BIN_SCHEDULER := "./bin/calendar_scheduler"
+BIN_SENDER := "./bin/calendar_sender"
 DOCKER_IMG="calendar:develop"
 
 GIT_HASH := $(shell git log --format="%h" -n 1)
@@ -45,8 +47,16 @@ migrate:
 generate: install-proto-deps
 	go generate ./...
 
-build:
+build: build-api build-scheduler build-sender
+
+build-api:
 	go build -v -o $(BIN) -ldflags "$(LDFLAGS)" ./cmd/calendar
+
+build-scheduler:
+	go build -v -o $(BIN_SCHEDULER) ./cmd/scheduler
+
+build-sender:
+	go build -v -o $(BIN_SENDER) ./cmd/sender
 
 run: build
 	$(BIN) --config ./configs/config.yaml
@@ -76,4 +86,4 @@ install-lint-deps:
 lint: install-lint-deps
 	golangci-lint run ./...
 
-.PHONY: build run build-img run-img version test lint install-lint-deps install-proto-deps generate run-postgres run-rabbit migrate
+.PHONY: build build-api build-scheduler build-sender run build-img run-img version test lint install-lint-deps install-proto-deps generate run-postgres run-rabbit migrate

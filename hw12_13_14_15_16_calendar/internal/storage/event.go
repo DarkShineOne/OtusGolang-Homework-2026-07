@@ -20,13 +20,17 @@ type Event struct {
 	Description  string
 	UserID       string
 	NotifyBefore time.Duration
+	Notify       bool
 }
 
 func (e Event) EndsAt() time.Time {
 	return e.StartsAt.Add(e.Duration)
 }
 
-// Validate проверяет инварианты.
+func (e Event) NotifyAt() time.Time {
+	return e.StartsAt.Add(-e.NotifyBefore)
+}
+
 func (e Event) Validate() error {
 	switch {
 	case e.Title == "":
@@ -46,4 +50,7 @@ type Storage interface {
 	UpdateEvent(ctx context.Context, event Event) error
 	DeleteEvent(ctx context.Context, id string) error
 	ListEvents(ctx context.Context, start, end time.Time) ([]Event, error)
+	ListEventsToNotify(ctx context.Context, now time.Time) ([]Event, error)
+	MarkEventNotified(ctx context.Context, id string) error
+	DeleteEventsStartedBefore(ctx context.Context, cutoff time.Time) (int64, error)
 }

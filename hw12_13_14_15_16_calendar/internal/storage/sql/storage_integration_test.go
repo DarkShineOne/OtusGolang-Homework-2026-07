@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -68,20 +69,89 @@ func TestPostgresIntegration(t *testing.T) {
 	require.ErrorIs(t, store.DeleteEvent(ctx, first.ID), storage.ErrEventNotFound)
 }
 
-// applySchema выполняет Up-секцию первого файла миграций,
+func TestPostgresIntegrationNotifyAndCleanup(t *testing.T) {
+	dsn := os.Getenv("CALENDAR_TEST_DSN")
+	if dsn == "" {
+		t.Skip("CALENDAR_TEST_DSN is not set")
+	}
+
+	ctx := context.Background()
+	store, err := New(dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = store.Close(context.Background())
+	})
+	require.NoError(t, store.Connect(ctx))
+	applySchema(ctx, t, store.db)
+
+	suffix := time.Now().UnixNano()
+	user := fmt.Sprintf("notify-user-%d", suffix)
+	now := time.Now().UTC().Truncate(time.Second)
+	start := now.Add(10 * time.Minute)
+
+	due := storage.Event{
+		ID:           fmt.Sprintf("notify-%d-due", suffix),
+		Title:        "due",
+		StartsAt:     start,
+		Duration:     time.Hour,
+		UserID:       user,
+		NotifyBefore: 30 * time.Minute,
+		Notify:       true,
+	}
+	old := storage.Event{
+		ID:       fmt.Sprintf("notify-%d-old", suffix),
+		Title:    "old",
+		StartsAt: now.AddDate(-2, 0, 0),
+		Duration: time.Hour,
+		UserID:   user,
+	}
+	t.Cleanup(func() {
+		_ = store.DeleteEvent(context.Background(), due.ID)
+		_ = store.DeleteEvent(context.Background(), old.ID)
+	})
+
+	require.NoError(t, store.CreateEvent(ctx, due))
+	require.NoError(t, store.CreateEvent(ctx, old))
+
+	pending, err := store.ListEventsToNotify(ctx, now)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	require.Equal(t, due.ID, pending[0].ID)
+	require.True(t, pending[0].Notify)
+
+	require.NoError(t, store.MarkEventNotified(ctx, due.ID))
+	require.ErrorIs(t, store.MarkEventNotified(ctx, "missing"), storage.ErrEventNotFound)
+
+	pending, err = store.ListEventsToNotify(ctx, now)
+	require.NoError(t, err)
+	require.Empty(t, pending)
+
+	deleted, err := store.DeleteEventsStartedBefore(ctx, now.AddDate(-1, 0, 0))
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, deleted, int64(1))
+	require.ErrorIs(t, store.DeleteEvent(ctx, old.ID), storage.ErrEventNotFound)
+}
+
+// applySchema выполняет Up-секции всех файлов миграций в порядке возрастания,
 // подменяя в тесте применение миграций из CLI.
 func applySchema(ctx context.Context, t *testing.T, db *sql.DB) {
 	t.Helper()
-	path := filepath.Join("..", "..", "..", "migrations", "000001_create_events_table.sql")
-	data, err := os.ReadFile(path)
+	dir := filepath.Join("..", "..", "..", "migrations")
+	files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
 	require.NoError(t, err)
+	sort.Strings(files)
 
-	upSection := strings.TrimPrefix(strings.Split(string(data), "-- +goose Down")[0], "-- +goose Up")
-	for _, statement := range strings.Split(upSection, ";") {
-		if strings.TrimSpace(statement) == "" {
-			continue
-		}
-		_, err := db.ExecContext(ctx, statement)
+	for _, path := range files {
+		data, err := os.ReadFile(path)
 		require.NoError(t, err)
+
+		upSection := strings.TrimPrefix(strings.Split(string(data), "-- +goose Down")[0], "-- +goose Up")
+		for _, statement := range strings.Split(upSection, ";") {
+			if strings.TrimSpace(statement) == "" {
+				continue
+			}
+			_, err := db.ExecContext(ctx, statement)
+			require.NoError(t, err)
+		}
 	}
 }

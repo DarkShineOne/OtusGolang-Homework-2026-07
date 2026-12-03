@@ -72,13 +72,61 @@ func (s *Storage) ListEvents(
 			events = append(events, event)
 		}
 	}
+	sortEvents(events)
+	return events, nil
+}
+
+func (s *Storage) ListEventsToNotify(
+	_ context.Context,
+	now time.Time,
+) ([]storage.Event, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	events := make([]storage.Event, 0)
+	for _, event := range s.events {
+		if event.Notify && !now.Before(event.NotifyAt()) && now.Before(event.StartsAt) {
+			events = append(events, event)
+		}
+	}
+	sortEvents(events)
+	return events, nil
+}
+
+func (s *Storage) MarkEventNotified(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	event, ok := s.events[id]
+	if !ok {
+		return storage.ErrEventNotFound
+	}
+	event.Notify = false
+	s.events[id] = event
+	return nil
+}
+
+func (s *Storage) DeleteEventsStartedBefore(_ context.Context, cutoff time.Time) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var deleted int64
+	for id, event := range s.events {
+		if event.StartsAt.Before(cutoff) {
+			delete(s.events, id)
+			deleted++
+		}
+	}
+	return deleted, nil
+}
+
+func sortEvents(events []storage.Event) {
 	sort.Slice(events, func(i, j int) bool {
 		if events[i].StartsAt.Equal(events[j].StartsAt) {
 			return events[i].ID < events[j].ID
 		}
 		return events[i].StartsAt.Before(events[j].StartsAt)
 	})
-	return events, nil
 }
 
 func (s *Storage) dateBusy(candidate storage.Event) bool {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -30,6 +32,23 @@ func New(level string, output io.Writer) (*Logger, error) {
 		level:  parsedLevel,
 		logger: log.New(output, "", log.LstdFlags|log.Lmicroseconds),
 	}, nil
+}
+
+func Output(file string) (io.Writer, func() error, error) {
+	if file == "" {
+		return os.Stdout, func() error { return nil }, nil
+	}
+
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return nil, nil, fmt.Errorf("create log directory: %w", err)
+	}
+
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open log file: %w", err)
+	} // Package queue defines the message-broker abstraction used by the calendar
+
+	return f, f.Close, nil
 }
 
 func (l *Logger) Debug(msg string) {
