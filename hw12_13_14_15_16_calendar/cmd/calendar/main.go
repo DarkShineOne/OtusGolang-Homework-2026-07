@@ -10,12 +10,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar/internal/app"
-	"github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar/internal/logger"
-	internalhttp "github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar/internal/server/http"
-	"github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar/internal/storage"
-	memorystorage "github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar/internal/storage/memory"
-	sqlstorage "github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar/internal/storage/sql"
+	"github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/app"
+	"github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/logger"
+	internalhttp "github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/server/http"
+	"github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/storage"
+	memorystorage "github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/storage/memory"
+	sqlstorage "github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/storage/sql"
 )
 
 var configFile string

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar/internal/storage"
+	"github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/storage"
 )
 
 type App struct {

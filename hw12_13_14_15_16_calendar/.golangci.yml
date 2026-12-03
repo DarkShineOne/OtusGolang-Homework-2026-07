@@ -16,7 +16,7 @@ linters-settings:
           - "!$test"
         allow:
           - $gostd
-          - github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar
+          - github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar
           - github.com/jackc/pgx/v5
           - gopkg.in/yaml.v3
       Test:
@@ -24,7 +24,7 @@ linters-settings:
           - $test
         allow:
           - $gostd
-          - github.com/darkshineone/otusgolang-homework/hw12_13_14_15_calendar
+          - github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar
           - github.com/DATA-DOG/go-sqlmock
           - github.com/jackc/pgx/v5
           - github.com/stretchr/testify
