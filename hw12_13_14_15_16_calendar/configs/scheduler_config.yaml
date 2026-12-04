@@ -1,0 +1,17 @@
+logger:
+  level: info
+  file:
+
+storage:
+  type: sql
+  dsn: postgres://local:local@127.0.0.1:5432/calendar?sslmode=disable
+
+rabbit:
+  url: amqp://rabbit:password@localhost:5672/
+  exchange: calendar
+  queue: calendar_notifications
+  routing_key: notify
+  prefetch: 10
+
+interval: 15s
+retention_days: 365

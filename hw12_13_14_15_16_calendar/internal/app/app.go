@@ -21,6 +21,7 @@ func New(logger Logger, eventStorage storage.Storage) *App {
 }
 
 func (a *App) CreateEvent(ctx context.Context, event storage.Event) error {
+	event.Notify = event.NotifyBefore > 0
 	if err := a.storage.CreateEvent(ctx, event); err != nil {
 		return err
 	}
@@ -29,6 +30,7 @@ func (a *App) CreateEvent(ctx context.Context, event storage.Event) error {
 }
 
 func (a *App) UpdateEvent(ctx context.Context, event storage.Event) error {
+	event.Notify = event.NotifyBefore > 0
 	if err := a.storage.UpdateEvent(ctx, event); err != nil {
 		return err
 	}

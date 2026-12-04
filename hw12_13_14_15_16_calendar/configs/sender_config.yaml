@@ -1,0 +1,10 @@
+logger:
+  level: info
+  file:
+
+rabbit:
+  url: amqp://rabbit:password@localhost:5672/
+  exchange: calendar
+  queue: calendar_notifications
+  routing_key: notify
+  prefetch: 10
