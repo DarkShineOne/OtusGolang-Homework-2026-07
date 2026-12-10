@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/darkshineone/otusgolang-homework-2026-07/hw12_13_14_15_16_calendar/internal/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -50,6 +51,10 @@ func NewConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("parse config: %w", err)
 	}
 
+	if err := config.applyEnv(); err != nil {
+		return Config{}, fmt.Errorf("apply env: %w", err)
+	}
+
 	if err := config.validate(); err != nil {
 		return Config{}, fmt.Errorf("validate config: %w", err)
 	}
@@ -57,14 +62,34 @@ func NewConfig(path string) (Config, error) {
 	return config, nil
 }
 
+func (c *Config) applyEnv() error {
+	c.Logger.Level = config.EnvString("CALENDAR_LOGGER_LEVEL", c.Logger.Level)
+	c.Logger.File = config.EnvString("CALENDAR_LOG_FILE", c.Logger.File)
+	c.HTTP.Host = config.EnvString("CALENDAR_HTTP_HOST", c.HTTP.Host)
+	c.GRPC.Host = config.EnvString("CALENDAR_GRPC_HOST", c.GRPC.Host)
+	c.Storage.Type = config.EnvString("CALENDAR_STORAGE_TYPE", c.Storage.Type)
+	c.Storage.DSN = config.EnvString("CALENDAR_STORAGE_DSN", c.Storage.DSN)
+
+	httpPort, err := config.EnvInt("CALENDAR_HTTP_PORT", c.HTTP.Port)
+	if err != nil {
+		return err
+	}
+	c.HTTP.Port = httpPort
+
+	grpcPort, err := config.EnvInt("CALENDAR_GRPC_PORT", c.GRPC.Port)
+	if err != nil {
+		return err
+	}
+	c.GRPC.Port = grpcPort
+
+	return nil
+}
+
 func (c Config) validate() error {
 	switch c.Logger.Level {
 	case "error", "warn", "info", "debug":
 	default:
 		return fmt.Errorf("unsupported logger level %q", c.Logger.Level)
-	}
-	if c.Logger.File == "" {
-		return fmt.Errorf("logger file is required")
 	}
 
 	if err := validateEndpoint("http", c.HTTP.Host, c.HTTP.Port); err != nil {

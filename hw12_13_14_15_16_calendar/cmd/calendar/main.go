@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -46,13 +45,13 @@ func run(configPath string) error {
 		return err
 	}
 
-	logFile, err := openLogFile(config.Logger.File)
+	writer, closeLog, err := logger.Output(config.Logger.File)
 	if err != nil {
 		return err
 	}
-	defer logFile.Close()
+	defer func() { _ = closeLog() }()
 
-	logg, err := logger.New(config.Logger.Level, logFile)
+	logg, err := logger.New(config.Logger.Level, writer)
 	if err != nil {
 		return fmt.Errorf("create logger: %w", err)
 	}
@@ -106,15 +105,4 @@ func run(configPath string) error {
 	return group.Wait()
 }
 
-func openLogFile(path string) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("create log directory: %w", err)
-	}
 
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return nil, fmt.Errorf("open log file: %w", err)
-	}
-
-	return file, nil
-}

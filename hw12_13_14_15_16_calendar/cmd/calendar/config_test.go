@@ -53,6 +53,38 @@ func TestNewConfigValidation(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestNewConfigEnvOverrides(t *testing.T) {
+	path := writeConfig(t, validConfig("info", "sql",
+		"postgres://local:local@localhost:5432/calendar?sslmode=disable"))
+
+	t.Setenv("CALENDAR_LOGGER_LEVEL", "debug")
+	t.Setenv("CALENDAR_LOG_FILE", "")
+	t.Setenv("CALENDAR_HTTP_HOST", "0.0.0.0")
+	t.Setenv("CALENDAR_HTTP_PORT", "8888")
+	t.Setenv("CALENDAR_GRPC_HOST", "0.0.0.0")
+	t.Setenv("CALENDAR_GRPC_PORT", "9099")
+	t.Setenv("CALENDAR_STORAGE_TYPE", "memory")
+	t.Setenv("CALENDAR_STORAGE_DSN", "postgres://ignored@localhost/db")
+
+	config, err := NewConfig(path)
+	require.NoError(t, err)
+	require.Equal(t, "debug", config.Logger.Level)
+	require.Equal(t, "", config.Logger.File)
+	require.Equal(t, "0.0.0.0", config.HTTP.Host)
+	require.Equal(t, 8888, config.HTTP.Port)
+	require.Equal(t, "0.0.0.0", config.GRPC.Host)
+	require.Equal(t, 9099, config.GRPC.Port)
+	require.Equal(t, "memory", config.Storage.Type)
+}
+
+func TestNewConfigEnvInvalid(t *testing.T) {
+	path := writeConfig(t, validConfig("info", "memory", ""))
+	t.Setenv("CALENDAR_HTTP_PORT", "http")
+
+	_, err := NewConfig(path)
+	require.ErrorContains(t, err, "CALENDAR_HTTP_PORT")
+}
+
 func validConfig(level, storageType, dsn string) string {
 	return "logger:\n  level: " + level + "\n  file: logs/test.log\n" +
 		"http:\n  host: 127.0.0.1\n  port: 8080\n" +

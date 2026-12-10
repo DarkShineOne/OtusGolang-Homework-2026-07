@@ -103,10 +103,10 @@ func TestListEvents(t *testing.T) {
 	mock.ExpectQuery("SELECT id, title, starts_at").
 		WithArgs(event.StartsAt, event.StartsAt.Add(24*time.Hour)).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "title", "starts_at", "duration", "description", "user_id", "notify_before",
+			"id", "title", "starts_at", "duration", "description", "user_id", "notify_before", "notify",
 		}).AddRow(
 			event.ID, event.Title, event.StartsAt, int64(event.Duration),
-			event.Description, event.UserID, int64(event.NotifyBefore),
+			event.Description, event.UserID, int64(event.NotifyBefore), event.Notify,
 		))
 
 	events, err := store.ListEvents(context.Background(), event.StartsAt, event.StartsAt.Add(24*time.Hour))

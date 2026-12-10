@@ -15,6 +15,7 @@ message Event {
     string description = 5;
     string user_id = 6;
     google.protobuf.Duration notify_before = 7;
+    bool notify = 8;
 }
 
 message CreateEventRequest {

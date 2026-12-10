@@ -8,3 +8,8 @@ rabbit:
   queue: calendar_notifications
   routing_key: notify
   prefetch: 10
+
+status:
+  exchange: calendar
+  queue: calendar_notification_statuses
+  routing_key: notify.status

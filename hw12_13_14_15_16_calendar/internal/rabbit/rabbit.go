@@ -127,11 +127,24 @@ func (a *AMQP) Publish(ctx context.Context, notification queue.Notification) err
 	if err != nil {
 		return fmt.Errorf("rabbit: marshal notification: %w", err)
 	}
+	return a.publish(ctx, body)
+}
+
+func (a *AMQP) PublishStatus(ctx context.Context, status queue.NotificationStatus) error {
+	body, err := queue.MarshalStatus(status)
+	if err != nil {
+		return fmt.Errorf("rabbit: marshal notification status: %w", err)
+	}
+	return a.publish(ctx, body)
+}
+
+func (a *AMQP) publish(ctx context.Context, body []byte) error {
+	var lastErr error
 
 	for attempt := 0; attempt < maxPublishAttempts; attempt++ {
 		if attempt > 0 {
 			if err := waitForRetry(ctx, a.done, publishRetryDelays[attempt-1]); err != nil {
-				return fmt.Errorf("rabbit: publish notification: %w", err)
+				return fmt.Errorf("rabbit: publish: %w", err)
 			}
 		}
 
@@ -143,18 +156,18 @@ func (a *AMQP) Publish(ctx context.Context, notification queue.Notification) err
 			return nil
 		}
 		if ctx.Err() != nil {
-			return fmt.Errorf("rabbit: publish notification: %w", ctx.Err())
+			return fmt.Errorf("rabbit: publish: %w", ctx.Err())
 		}
 		if a.isClosed() {
-			return fmt.Errorf("rabbit: publish notification: %w", amqp.ErrClosed)
+			return fmt.Errorf("rabbit: publish: %w", amqp.ErrClosed)
 		}
 		if channel != nil {
 			a.invalidate(channel)
 		}
-		err = publishErr
+		lastErr = publishErr
 	}
 
-	return fmt.Errorf("rabbit: publish notification: %w", err)
+	return fmt.Errorf("rabbit: publish: %w", lastErr)
 }
 
 func publishConfirmed(ctx context.Context, channel *amqp.Channel, cfg Config, body []byte) error {
@@ -187,31 +200,44 @@ func publishConfirmed(ctx context.Context, channel *amqp.Channel, cfg Config, bo
 }
 
 func (a *AMQP) Consume(ctx context.Context, handler queue.Handler) error {
+	return consume(a, ctx, queue.Unmarshal, handler)
+}
+
+func (a *AMQP) ConsumeStatuses(ctx context.Context, handler queue.StatusHandler) error {
+	return consume(a, ctx, queue.UnmarshalStatus, handler)
+}
+
+func consume[T any](
+	client *AMQP,
+	ctx context.Context,
+	decode func([]byte) (T, error),
+	handler func(context.Context, T) error,
+) error {
 	reconnectDelay := initialReconnectDelay
 
 	for ctx.Err() == nil {
-		channel, err := a.getChannel(ctx)
+		channel, err := client.getChannel(ctx)
 		if err == nil {
 			var deliveries <-chan amqp.Delivery
 			deliveries, err = channel.Consume(
-				a.cfg.Queue, "", false, false, false, false, nil,
+				client.cfg.Queue, "", false, false, false, false, nil,
 			)
 			if err == nil {
 				reconnectDelay = initialReconnectDelay
-				err = consumeDeliveries(ctx, deliveries, handler)
+				err = consumeDeliveries(ctx, deliveries, decode, handler)
 			}
 		}
 
 		if err == nil {
 			return nil
 		}
-		if a.isClosed() {
+		if client.isClosed() {
 			return fmt.Errorf("rabbit: consume: %w", amqp.ErrClosed)
 		}
 		if channel != nil {
-			a.invalidate(channel)
+			client.invalidate(channel)
 		}
-		if err := waitForRetry(ctx, a.done, reconnectDelay); err != nil {
+		if err := waitForRetry(ctx, client.done, reconnectDelay); err != nil {
 			if ctx.Err() == nil {
 				return fmt.Errorf("rabbit: consume: %w", err)
 			}
@@ -222,10 +248,11 @@ func (a *AMQP) Consume(ctx context.Context, handler queue.Handler) error {
 	return nil
 }
 
-func consumeDeliveries(
+func consumeDeliveries[T any](
 	ctx context.Context,
 	deliveries <-chan amqp.Delivery,
-	handler queue.Handler,
+	decode func([]byte) (T, error),
+	handler func(context.Context, T) error,
 ) error {
 	for {
 		select {
@@ -236,13 +263,13 @@ func consumeDeliveries(
 				return errors.New("rabbit: delivery channel closed")
 			}
 
-			notification, err := queue.Unmarshal(delivery.Body)
+			message, err := decode(delivery.Body)
 			if err != nil {
 				_ = delivery.Nack(false, false)
 				continue
 			}
 
-			if err := handler(ctx, notification); err != nil {
+			if err := handler(ctx, message); err != nil {
 				_ = delivery.Nack(false, true)
 				continue
 			}

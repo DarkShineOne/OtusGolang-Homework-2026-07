@@ -40,10 +40,29 @@ func NewConfig(path string) (Config, error) {
 	if err := config.Load(path, &cfg); err != nil {
 		return Config{}, err
 	}
+	if err := cfg.applyEnv(); err != nil {
+		return Config{}, fmt.Errorf("apply env: %w", err)
+	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, fmt.Errorf("validate config: %w", err)
 	}
 	return cfg, nil
+}
+
+func (c *Config) applyEnv() error {
+	c.Logger.Level = config.EnvString("SCHEDULER_LOGGER_LEVEL", c.Logger.Level)
+	c.Logger.File = config.EnvString("SCHEDULER_LOG_FILE", c.Logger.File)
+	c.Storage.Type = config.EnvString("SCHEDULER_STORAGE_TYPE", c.Storage.Type)
+	c.Storage.DSN = config.EnvString("SCHEDULER_STORAGE_DSN", c.Storage.DSN)
+	c.Rabbit.URL = config.EnvString("SCHEDULER_RABBIT_URL", c.Rabbit.URL)
+
+	interval, err := config.EnvDuration("SCHEDULER_INTERVAL", c.Interval.Duration)
+	if err != nil {
+		return err
+	}
+	c.Interval.Duration = interval
+
+	return nil
 }
 
 func (c Config) validate() error {
