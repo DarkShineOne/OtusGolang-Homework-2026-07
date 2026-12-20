@@ -31,3 +31,26 @@ func TestUnmarshalInvalid(t *testing.T) {
 	_, err := Unmarshal([]byte("not json"))
 	require.Error(t, err)
 }
+
+func TestMarshalUnmarshalStatusRoundTrip(t *testing.T) {
+	sentAt := time.Date(2026, time.November, 15, 12, 0, 0, 0, time.UTC)
+	in := NotificationStatus{
+		EventID: "event-1",
+		UserID:  "user-1",
+		Title:   "Standup",
+		Status:  NotificationStatusSent,
+		SentAt:  sentAt,
+	}
+
+	data, err := MarshalStatus(in)
+	require.NoError(t, err)
+
+	out, err := UnmarshalStatus(data)
+	require.NoError(t, err)
+	require.Equal(t, in, out)
+}
+
+func TestUnmarshalStatusInvalid(t *testing.T) {
+	_, err := UnmarshalStatus([]byte("not json"))
+	require.Error(t, err)
+}

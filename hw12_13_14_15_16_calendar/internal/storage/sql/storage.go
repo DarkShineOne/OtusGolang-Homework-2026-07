@@ -161,7 +161,7 @@ func (s *Storage) ListEvents(
 		var duration, notifyBefore int64
 		if err := rows.Scan(
 			&event.ID, &event.Title, &event.StartsAt, &duration,
-			&event.Description, &event.UserID, &notifyBefore,
+			&event.Description, &event.UserID, &notifyBefore, &event.Notify,
 		); err != nil {
 			return nil, fmt.Errorf("scan event: %w", err)
 		}

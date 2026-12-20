@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -39,6 +41,37 @@ func Load(path string, out any) error {
 		return fmt.Errorf("parse config: %w", err)
 	}
 	return nil
+}
+
+func EnvString(key, value string) string {
+	if override, ok := os.LookupEnv(key); ok {
+		return override
+	}
+	return value
+}
+
+func EnvInt(key string, value int) (int, error) {
+	override, ok := os.LookupEnv(key)
+	if !ok || override == "" {
+		return value, nil
+	}
+	parsed, err := strconv.Atoi(override)
+	if err != nil {
+		return 0, fmt.Errorf("env %s: %w", key, err)
+	}
+	return parsed, nil
+}
+
+func EnvDuration(key string, value time.Duration) (time.Duration, error) {
+	override, ok := os.LookupEnv(key)
+	if !ok || override == "" {
+		return value, nil
+	}
+	parsed, err := time.ParseDuration(override)
+	if err != nil {
+		return 0, fmt.Errorf("env %s: %w", key, err)
+	}
+	return parsed, nil
 }
 
 func (c LoggerConf) Validate() error {

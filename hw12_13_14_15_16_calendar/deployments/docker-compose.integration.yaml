@@ -1,0 +1,26 @@
+services:
+  scheduler:
+    environment:
+      SCHEDULER_INTERVAL: 1s
+
+  integration-tests:
+    profiles:
+      - integration
+    build:
+      context: ..
+      dockerfile: build/tests.Dockerfile
+    environment:
+      CALENDAR_HTTP_URL: http://calendar:8080
+      CALENDAR_RABBIT_URL: amqp://rabbit:password@rabbitmq:5672/
+      CALENDAR_STATUS_EXCHANGE: calendar
+      CALENDAR_STATUS_QUEUE: calendar_notification_statuses
+      CALENDAR_STATUS_ROUTING_KEY: notify.status
+    depends_on:
+      calendar:
+        condition: service_started
+      scheduler:
+        condition: service_started
+      sender:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully

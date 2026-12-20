@@ -38,6 +38,7 @@ func eventFromProto(e *eventpb.Event) (storage.Event, error) {
 		Duration:    duration.AsDuration(),
 		Description: e.GetDescription(),
 		UserID:      e.GetUserId(),
+		Notify:      e.GetNotify(),
 	}
 	if notifyBefore != nil {
 		event.NotifyBefore = notifyBefore.AsDuration()
@@ -55,6 +56,7 @@ func eventToProto(e storage.Event) *eventpb.Event {
 		Description:  e.Description,
 		UserId:       e.UserID,
 		NotifyBefore: durationpb.New(e.NotifyBefore),
+		Notify:       e.Notify,
 	}
 }
 

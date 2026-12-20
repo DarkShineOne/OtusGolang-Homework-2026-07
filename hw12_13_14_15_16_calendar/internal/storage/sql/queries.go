@@ -23,7 +23,7 @@ const updateEventQuery = `
 const deleteEventQuery = `DELETE FROM events WHERE id = $1`
 
 const listEventsQuery = `
-    SELECT id, title, starts_at, duration, description, user_id, notify_before
+    SELECT id, title, starts_at, duration, description, user_id, notify_before, notify
     FROM events
     WHERE starts_at < $2
       AND $1 < starts_at + (duration / 1000.0) * INTERVAL '1 microsecond'

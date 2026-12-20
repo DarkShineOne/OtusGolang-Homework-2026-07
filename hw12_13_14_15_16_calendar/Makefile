@@ -1,7 +1,6 @@
 BIN := "./bin/calendar"
 BIN_SCHEDULER := "./bin/calendar_scheduler"
 BIN_SENDER := "./bin/calendar_sender"
-DOCKER_IMG="calendar:develop"
 
 GIT_HASH := $(shell git log --format="%h" -n 1)
 LDFLAGS := -X main.release="develop" -X main.buildDate=$(shell date -u +%Y-%m-%dT%H:%M:%S) -X main.gitHash=$(GIT_HASH)
@@ -22,6 +21,12 @@ RABBIT_PASSWORD ?= password
 RABBIT_PORT ?= 5672
 RABBIT_PORT_UI ?= 15672
 RABBIT_CONTAINER := rabbitmq
+
+#Docker Compose
+COMPOSE := docker compose -p calendar -f deployments/docker-compose.yaml
+COMPOSE_INTEGRATION := docker compose -p calendar \
+	-f deployments/docker-compose.yaml \
+	-f deployments/docker-compose.integration.yaml
 
 
 run-postgres:
@@ -64,11 +69,29 @@ run: build
 build-img:
 	docker build \
 		--build-arg=LDFLAGS="$(LDFLAGS)" \
-		-t $(DOCKER_IMG) \
-		-f build/Dockerfile .
+		-t calendar:develop \
+		-f build/calendar.Dockerfile .
 
-run-img: build-img
-	docker run $(DOCKER_IMG)
+build-images:
+	docker build \
+		--build-arg=LDFLAGS="$(LDFLAGS)" \
+		-t calendar:develop \
+		-f build/calendar.Dockerfile .
+	docker build -t calendar_scheduler:develop -f build/scheduler.Dockerfile .
+	docker build -t calendar_sender:develop -f build/sender.Dockerfile .
+
+up:
+	$(COMPOSE) up -d --build
+
+down:
+	$(COMPOSE) down --remove-orphans
+
+# (GNU make при этом сам завершается с кодом 2).
+integration-tests:
+	$(COMPOSE_INTEGRATION) up -d --build || { $(COMPOSE_INTEGRATION) down -v --remove-orphans; exit 1; }; \
+	$(COMPOSE_INTEGRATION) --profile integration run --rm --build integration-tests; status=$$?; \
+	$(COMPOSE_INTEGRATION) down -v --remove-orphans; \
+	exit $$status
 
 version: build
 	$(BIN) version
@@ -77,8 +100,8 @@ test:
 	go test -race ./...
 
 install-proto-deps:
-	(which protoc-gen-go > /dev/null) || go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
-	(which protoc-gen-go-grpc > /dev/null) || go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
+	protoc-gen-go --version 2>/dev/null | grep -q ' $(PROTOC_GEN_GO_VERSION)$$' || go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
+	protoc-gen-go-grpc --version 2>/dev/null | grep -q ' $(subst v,,$(PROTOC_GEN_GO_GRPC_VERSION))$$' || go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
 
 install-lint-deps:
 	(which golangci-lint > /dev/null) || curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(shell go env GOPATH)/bin v1.63.4
@@ -86,4 +109,4 @@ install-lint-deps:
 lint: install-lint-deps
 	golangci-lint run ./...
 
-.PHONY: build build-api build-scheduler build-sender run build-img run-img version test lint install-lint-deps install-proto-deps generate run-postgres run-rabbit migrate
+.PHONY: build build-api build-scheduler build-sender run build-img build-images up down integration-tests version test lint install-lint-deps install-proto-deps generate run-postgres run-rabbit migrate
