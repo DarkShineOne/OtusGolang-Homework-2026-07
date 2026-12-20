@@ -1,0 +1,5 @@
+apiVersion: v2
+name: calendar-chart
+description: Helm chart for the Calendar application and its dependencies
+version: 0.1.0
+appVersion: "1.0"

@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "calendar.fullname" . }}-sender
+  labels:
+    {{- include "calendar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sender
+spec:
+  replicas: {{ .Values.sender.replicas }}
+  selector:
+    matchLabels:
+      {{- include "calendar.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: sender
+  template:
+    metadata:
+      labels:
+        {{- include "calendar.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: sender
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: wait-for-rabbitmq
+          image: "{{ .Values.rabbitmq.image.repository }}:{{ .Values.rabbitmq.image.tag }}"
+          imagePullPolicy: {{ .Values.rabbitmq.image.pullPolicy }}
+          env:
+            {{- tpl (toYaml .Values.sender.initEnv) $ | nindent 12 }}
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - until rabbitmqadmin -H "$RABBITMQ_HOST" -u "$RABBITMQ_USER" -p "$RABBITMQ_PASS" show overview >/dev/null 2>&1; do sleep 3; done
+      containers:
+        - name: sender
+          image: "{{ .Values.images.sender.repository }}:{{ .Values.images.sender.tag }}"
+          imagePullPolicy: {{ .Values.images.sender.pullPolicy }}
+          env:
+            {{- tpl (toYaml .Values.sender.env) $ | nindent 12 }}
+          resources:
+            {{- toYaml .Values.sender.resources | nindent 12 }}

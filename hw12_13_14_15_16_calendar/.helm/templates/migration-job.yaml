@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  {{- if .Release.IsInstall }}
+  name: {{ include "calendar.fullname" . }}-migrations
+  {{- else }}
+  name: {{ include "calendar.fullname" . }}-migrations-{{ .Release.Revision }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  {{- end }}
+  labels:
+    {{- include "calendar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrations
+spec:
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  template:
+    metadata:
+      labels:
+        {{- include "calendar.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrations
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-postgresql
+          image: "{{ .Values.postgresql.image.repository }}:{{ .Values.postgresql.image.tag }}"
+          imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
+          env:
+            {{- tpl (toYaml .Values.migrations.initEnv) $ | nindent 12 }}
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - until psql "$DATABASE_DSN" -c 'SELECT 1' >/dev/null 2>&1; do sleep 2; done
+      containers:
+        - name: migrations
+          image: "{{ .Values.images.migrations.repository }}:{{ .Values.images.migrations.tag }}"
+          imagePullPolicy: {{ .Values.images.migrations.pullPolicy }}
+          env:
+            {{- tpl (toYaml .Values.migrations.env) $ | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
