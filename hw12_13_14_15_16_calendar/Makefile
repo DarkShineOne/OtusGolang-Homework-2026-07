@@ -28,6 +28,12 @@ COMPOSE_INTEGRATION := docker compose -p calendar \
 	-f deployments/docker-compose.yaml \
 	-f deployments/docker-compose.integration.yaml
 
+K8S_RELEASE ?= calendar
+K8S_NAMESPACE ?= default
+K8S_IMAGE_TAG := $(shell date -u +%Y%m%d%H%M%S)
+MINIKUBE ?= minikube
+HELM ?= helm
+
 
 run-postgres:
 	docker run -d --name $(POSTGRES_CONTAINER) \
@@ -93,6 +99,28 @@ integration-tests:
 	$(COMPOSE_INTEGRATION) down -v --remove-orphans; \
 	exit $$status
 
+k8s-build:
+	$(MINIKUBE) image build -t calendar:$(K8S_IMAGE_TAG) -f build/calendar.Dockerfile .
+	$(MINIKUBE) image build -t calendar_scheduler:$(K8S_IMAGE_TAG) -f build/scheduler.Dockerfile .
+	$(MINIKUBE) image build -t calendar_sender:$(K8S_IMAGE_TAG) -f build/sender.Dockerfile .
+	$(MINIKUBE) image build -t calendar_migrations:$(K8S_IMAGE_TAG) -f build/migrations.Dockerfile .
+
+k8s-deploy: k8s-build
+	$(MINIKUBE) addons enable ingress
+	$(HELM) upgrade --install $(K8S_RELEASE) .helm \
+		--namespace $(K8S_NAMESPACE) --create-namespace --wait --timeout 10m \
+		--set images.api.tag=$(K8S_IMAGE_TAG) \
+		--set images.scheduler.tag=$(K8S_IMAGE_TAG) \
+		--set images.sender.tag=$(K8S_IMAGE_TAG) \
+		--set images.migrations.tag=$(K8S_IMAGE_TAG)
+
+k8s-status:
+	$(HELM) status $(K8S_RELEASE) --namespace $(K8S_NAMESPACE)
+	$(MINIKUBE) kubectl -- get pods,services,ingress --namespace $(K8S_NAMESPACE)
+
+k8s-delete:
+	$(HELM) uninstall $(K8S_RELEASE) --namespace $(K8S_NAMESPACE)
+
 version: build
 	$(BIN) version
 
@@ -109,4 +137,4 @@ install-lint-deps:
 lint: install-lint-deps
 	golangci-lint run ./...
 
-.PHONY: build build-api build-scheduler build-sender run build-img build-images up down integration-tests version test lint install-lint-deps install-proto-deps generate run-postgres run-rabbit migrate
+.PHONY: build build-api build-scheduler build-sender run build-img build-images up down integration-tests version test lint install-lint-deps install-proto-deps generate run-postgres run-rabbit migrate k8s-build k8s-deploy k8s-status k8s-delete

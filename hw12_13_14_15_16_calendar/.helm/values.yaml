@@ -1,0 +1,239 @@
+nameOverride: ""
+fullnameOverride: ""
+
+images:
+  api:
+    repository: calendar
+    tag: develop
+    pullPolicy: IfNotPresent
+  scheduler:
+    repository: calendar_scheduler
+    tag: develop
+    pullPolicy: IfNotPresent
+  sender:
+    repository: calendar_sender
+    tag: develop
+    pullPolicy: IfNotPresent
+  migrations:
+    repository: calendar_migrations
+    tag: develop
+    pullPolicy: IfNotPresent
+
+api:
+  replicas: 1
+  http:
+    containerPort: 8080
+    servicePort: 8080
+  grpc:
+    containerPort: 9090
+    servicePort: 9090
+  serviceType: ClusterIP
+  initEnv:
+    - name: DATABASE_DSN
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: database-dsn
+  env:
+    - name: CALENDAR_LOGGER_LEVEL
+      value: info
+    - name: CALENDAR_LOG_FILE
+      value: ""
+    - name: CALENDAR_HTTP_HOST
+      value: 0.0.0.0
+    - name: CALENDAR_HTTP_PORT
+      value: '{{ .Values.api.http.containerPort }}'
+    - name: CALENDAR_GRPC_HOST
+      value: 0.0.0.0
+    - name: CALENDAR_GRPC_PORT
+      value: '{{ .Values.api.grpc.containerPort }}'
+    - name: CALENDAR_STORAGE_TYPE
+      value: sql
+    - name: CALENDAR_STORAGE_DSN
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: database-dsn
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+scheduler:
+  replicas: 1
+  initMigrationsEnv:
+    - name: DATABASE_DSN
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: database-dsn
+  initRabbitmqEnv:
+    - name: RABBITMQ_HOST
+      value: '{{ include "calendar.fullname" . }}-rabbitmq'
+    - name: RABBITMQ_USER
+      value: '{{ .Values.rabbitmq.auth.username }}'
+    - name: RABBITMQ_PASS
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: rabbit-password
+  env:
+    - name: SCHEDULER_LOGGER_LEVEL
+      value: info
+    - name: SCHEDULER_LOG_FILE
+      value: ""
+    - name: SCHEDULER_STORAGE_TYPE
+      value: sql
+    - name: SCHEDULER_STORAGE_DSN
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: database-dsn
+    - name: SCHEDULER_RABBIT_URL
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: rabbit-url
+    - name: SCHEDULER_INTERVAL
+      value: 15s
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+sender:
+  replicas: 1
+  initEnv:
+    - name: RABBITMQ_HOST
+      value: '{{ include "calendar.fullname" . }}-rabbitmq'
+    - name: RABBITMQ_USER
+      value: '{{ .Values.rabbitmq.auth.username }}'
+    - name: RABBITMQ_PASS
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: rabbit-password
+  env:
+    - name: SENDER_LOGGER_LEVEL
+      value: info
+    - name: SENDER_LOG_FILE
+      value: ""
+    - name: SENDER_RABBIT_URL
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: rabbit-url
+    - name: SENDER_STATUS_EXCHANGE
+      value: calendar
+    - name: SENDER_STATUS_QUEUE
+      value: calendar_notification_statuses
+    - name: SENDER_STATUS_ROUTING_KEY
+      value: notify.status
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+postgresql:
+  image:
+    repository: postgres
+    tag: 17-alpine
+    pullPolicy: IfNotPresent
+  auth:
+    username: calendar
+    password: calendar
+    database: calendar
+  servicePort: 5432
+  env:
+    - name: POSTGRES_USER
+      value: '{{ .Values.postgresql.auth.username }}'
+    - name: POSTGRES_DB
+      value: '{{ .Values.postgresql.auth.database }}'
+    - name: POSTGRES_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: postgres-password
+    - name: PGDATA
+      value: /var/lib/postgresql/data/pgdata
+  persistence:
+    size: 1Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+rabbitmq:
+  image:
+    repository: rabbitmq
+    tag: 3.13-management
+    pullPolicy: IfNotPresent
+  auth:
+    username: rabbit
+    password: password
+  service:
+    amqpPort: 5672
+    managementPort: 15672
+  env:
+    - name: RABBITMQ_DEFAULT_USER
+      value: '{{ .Values.rabbitmq.auth.username }}'
+    - name: RABBITMQ_DEFAULT_PASS
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: rabbit-password
+  persistence:
+    size: 1Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+migrations:
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+  initEnv:
+    - name: DATABASE_DSN
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: database-dsn
+  env:
+    - name: DATABASE_DSN
+      valueFrom:
+        secretKeyRef:
+          name: '{{ include "calendar.fullname" . }}-secrets'
+          key: database-dsn
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  host: calendar.local
+  path: /
+  pathType: Prefix
+  tls: []

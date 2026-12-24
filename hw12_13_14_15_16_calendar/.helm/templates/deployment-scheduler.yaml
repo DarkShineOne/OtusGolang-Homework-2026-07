@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "calendar.fullname" . }}-scheduler
+  labels:
+    {{- include "calendar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scheduler
+spec:
+  replicas: {{ .Values.scheduler.replicas }}
+  selector:
+    matchLabels:
+      {{- include "calendar.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: scheduler
+  template:
+    metadata:
+      labels:
+        {{- include "calendar.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: scheduler
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: wait-for-migrations
+          image: "{{ .Values.postgresql.image.repository }}:{{ .Values.postgresql.image.tag }}"
+          imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
+          env:
+            {{- tpl (toYaml .Values.scheduler.initMigrationsEnv) $ | nindent 12 }}
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - until psql "$DATABASE_DSN" -c 'SELECT 1 FROM events LIMIT 1' >/dev/null 2>&1; do sleep 2; done
+        - name: wait-for-rabbitmq
+          image: "{{ .Values.rabbitmq.image.repository }}:{{ .Values.rabbitmq.image.tag }}"
+          imagePullPolicy: {{ .Values.rabbitmq.image.pullPolicy }}
+          env:
+            {{- tpl (toYaml .Values.scheduler.initRabbitmqEnv) $ | nindent 12 }}
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - until rabbitmqadmin -H "$RABBITMQ_HOST" -u "$RABBITMQ_USER" -p "$RABBITMQ_PASS" show overview >/dev/null 2>&1; do sleep 3; done
+      containers:
+        - name: scheduler
+          image: "{{ .Values.images.scheduler.repository }}:{{ .Values.images.scheduler.tag }}"
+          imagePullPolicy: {{ .Values.images.scheduler.pullPolicy }}
+          env:
+            {{- tpl (toYaml .Values.scheduler.env) $ | nindent 12 }}
+          resources:
+            {{- toYaml .Values.scheduler.resources | nindent 12 }}
