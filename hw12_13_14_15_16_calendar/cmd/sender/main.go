@@ -45,7 +45,7 @@ func run(configPath string) error {
 		return fmt.Errorf("create logger: %w", err)
 	}
 
-	broker, err := rabbit.New(rabbit.Config{
+	consumer, err := rabbit.New(rabbit.Config{
 		URL:        cfg.Rabbit.URL,
 		Exchange:   cfg.Rabbit.Exchange,
 		Queue:      cfg.Rabbit.Queue,
@@ -55,12 +55,23 @@ func run(configPath string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = broker.Close() }()
+	defer func() { _ = consumer.Close() }()
+
+	statusProducer, err := rabbit.New(rabbit.Config{
+		URL:        cfg.Rabbit.URL,
+		Exchange:   cfg.Status.Exchange,
+		Queue:      cfg.Status.Queue,
+		RoutingKey: cfg.Status.RoutingKey,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = statusProducer.Close() }()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	proc := sender.New(broker, logg)
+	proc := sender.New(consumer, statusProducer, logg)
 
 	logg.Info("calendar_sender is running")
 	return proc.Run(ctx)

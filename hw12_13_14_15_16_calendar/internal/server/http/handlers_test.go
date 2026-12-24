@@ -187,3 +187,24 @@ func TestCreateEventArmsNotification(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, pending)
 }
+
+func TestCreateEventWithExplicitNotify(t *testing.T) {
+	var logs bytes.Buffer
+	logg, err := logger.New("info", &logs)
+	require.NoError(t, err)
+	store := memorystorage.New()
+	server := NewServer(logg, app.New(logg, store), "127.0.0.1", 0)
+
+	// Явный notify без notify_before: уведомление должно сработать в starts_at.
+	startsAt := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	body := `{"id":"evx","title":"Explicit notify","starts_at":"` + startsAt +
+		`","duration":"1h","user_id":"u1","notify":true}`
+	response := doRequest(server, http.MethodPost, "/events", strings.NewReader(body))
+	require.Equal(t, http.StatusCreated, response.Code)
+	require.True(t, decodeEventResponse(t, response.Body).Notify)
+
+	pending, err := store.ListEventsToNotify(context.Background(), time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	require.Equal(t, "evx", pending[0].ID)
+}

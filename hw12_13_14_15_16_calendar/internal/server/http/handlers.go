@@ -22,6 +22,7 @@ type eventRequest struct {
 	Description  string `json:"description"`
 	UserID       string `json:"user_id"`
 	NotifyBefore string `json:"notify_before"`
+	Notify       bool   `json:"notify"`
 }
 
 type eventResponse struct {
@@ -32,6 +33,7 @@ type eventResponse struct {
 	Description  string `json:"description"`
 	UserID       string `json:"user_id"`
 	NotifyBefore string `json:"notify_before"`
+	Notify       bool   `json:"notify"`
 }
 
 type listEventsResponse struct {
@@ -66,6 +68,7 @@ func (r eventRequest) toEvent() (storage.Event, error) {
 		Description:  r.Description,
 		UserID:       r.UserID,
 		NotifyBefore: notifyBefore,
+		Notify:       r.Notify,
 	}
 	return event, event.Validate()
 }
@@ -79,6 +82,7 @@ func eventToResponse(e storage.Event) eventResponse {
 		Description:  e.Description,
 		UserID:       e.UserID,
 		NotifyBefore: e.NotifyBefore.String(),
+		Notify:       e.Notify,
 	}
 }
 

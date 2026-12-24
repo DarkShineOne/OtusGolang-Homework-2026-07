@@ -1,1 +1,89 @@
-version: "3"
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: calendar
+      POSTGRES_PASSWORD: calendar
+      POSTGRES_DB: calendar
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U calendar -d calendar"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: build/migrations.Dockerfile
+    environment:
+      DATABASE_DSN: postgres://calendar:calendar@postgres:5432/calendar?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: rabbit
+      RABBITMQ_DEFAULT_PASS: password
+    ports:
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+
+  calendar:
+    build:
+      context: ..
+      dockerfile: build/calendar.Dockerfile
+    environment:
+      CALENDAR_LOG_FILE: ""
+      CALENDAR_STORAGE_DSN: postgres://calendar:calendar@postgres:5432/calendar?sslmode=disable
+    ports:
+      - "8888:8080"
+      - "9090:9090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  scheduler:
+    build:
+      context: ..
+      dockerfile: build/scheduler.Dockerfile
+    environment:
+      SCHEDULER_LOG_FILE: ""
+      SCHEDULER_STORAGE_DSN: postgres://calendar:calendar@postgres:5432/calendar?sslmode=disable
+      SCHEDULER_RABBIT_URL: amqp://rabbit:password@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  sender:
+    build:
+      context: ..
+      dockerfile: build/sender.Dockerfile
+    environment:
+      SENDER_LOG_FILE: ""
+      SENDER_RABBIT_URL: amqp://rabbit:password@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
